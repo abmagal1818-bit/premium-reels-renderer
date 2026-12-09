@@ -58,7 +58,7 @@ FONT_COND=resolve_font("cond")
 FONT_BOLD=resolve_font("bold")
 FONT_REG=resolve_font("reg")
 
-LOGO_URL=os.environ.get("A76_LOGO_URL") or os.environ.get("PREMIUM_LOGO_URL","")
+LOGO_URL=os.environ.get("A76_LOGO_URL") or "https://graph.facebook.com/1450002648203487/picture?type=large"
 MUSIC_URL=os.environ.get("A76_MUSIC_URL","")
 
 SUPABASE_URL=os.environ.get("SUPABASE_URL","").rstrip("/")
@@ -175,61 +175,48 @@ def fmt_price(v):
     except: return str(v or "")
 
 def build_frame(photo, logo, data, out):
-    im=make_bg(photo); d=ImageDraw.Draw(im)
-    marca=str(data.get("marca","")).upper()
-    modelo=str(data.get("modelo","")).upper()
-    versao=str(data.get("versao") or data.get("spec_completa") or "").upper()
-    ano_f=str(data.get("ano_fabricacao") or "")
-    ano_m=str(data.get("ano_modelo") or ano_f)
-    ano=f"{ano_f}/{ano_m}" if ano_f and ano_m else (ano_m or ano_f)
-    km=fmt_km(data.get("km"))
-    cambio=str(data.get("cambio","")).upper()
-    combustivel=str(data.get("combustivel","")).upper()
-    preco=fmt_price(data.get("preco"))
-
-    # topo sem logo (o Instagram já ocupa essa área)
-    d.text((55,65),marca,font=F(FONT_COND,48),fill=RED)
-    model_font=F(FONT_COND,92 if len(modelo)<=12 else 72)
-    d.text((55,110),modelo,font=model_font,fill=WHITE,stroke_width=2,stroke_fill=(20,20,20))
-    d.rectangle((55,218,575,224),fill=RED)
-    d.text((72,235),versao[:34],font=F(FONT_COND,34),fill=WHITE)
-
-    # foto grande, inteira, integrada pelas bordas
-    integrated_car(im,photo,top=300,maxw=1070,maxh=760,feather=105)
-
-    # especificações
-    spec_y=1110
-    xs=[145,405,675,930]
-    labels=[("ANO/MODELO",ano),("QUILOMETRAGEM",km),("CÂMBIO",cambio),("COMBUSTÍVEL",combustivel)]
-    icons=[icon_calendar,icon_speed,icon_gear,icon_fuel]
-    for j,(cx,(lab,val),ico) in enumerate(zip(xs,labels,icons)):
-        ico(d,cx,spec_y)
-        f1=F(FONT_REG,19); f2=F(FONT_COND,29 if len(val)<13 else 24)
-        bb=d.textbbox((0,0),lab,font=f1)
-        d.text((cx-(bb[2]-bb[0])/2,spec_y+48),lab,font=f1,fill=WHITE)
-        bb=d.textbbox((0,0),val,font=f2)
-        d.text((cx-(bb[2]-bb[0])/2,spec_y+78),val,font=f2,fill=RED)
-        if j<3: d.line((cx+125,spec_y-28,cx+125,spec_y+118),fill=(120,120,120,120),width=2)
-
-    # preço integrado, sem caixa vermelha
-    center_text(d,1290,"POR APENAS",F(FONT_REG,28),WHITE)
-    f_rs=F(FONT_COND,48); f_price=F(FONT_COND,104)
-    rs="R$"; wr=d.textbbox((0,0),rs,font=f_rs)[2]; wp=d.textbbox((0,0),preco,font=f_price)[2]
-    start=(W-(wr+18+wp))/2
-    d.text((start,1340),rs,font=f_rs,fill=RED)
-    d.text((start+wr+18,1310),preco,font=f_price,fill=WHITE,stroke_width=2,stroke_fill=(50,50,50))
-    d.line((245,1435,835,1435),fill=RED,width=3)
-
-    # área escura inferior com logo grande
-    d.rectangle((0,1480,W,H),fill=(0,0,0,72))
+    gold=(218,174,70)
+    im=Image.new("RGBA",(W,H),(8,8,10,255))
+    d=ImageDraw.Draw(im)
+    def fit(text, width, size, minimum=20):
+        while size>minimum and d.textlength(text,font=F(FONT_COND,size))>width:
+            size-=2
+        return F(FONT_COND,size)
+    for offset in range(0,85,4):
+        shade=(min(255,135+offset),min(220,100+offset),35+offset//3)
+        d.line((0,offset+100,offset+100,0),fill=shade,width=3)
+        d.line((W-offset-100,H,W,H-offset-100),fill=shade,width=3)
     lg=logo.copy()
-    sc=min(690/lg.width,260/lg.height)
-    lg=lg.resize((int(lg.width*sc),int(lg.height*sc)),Image.Resampling.LANCZOS)
-    im.alpha_composite(lg,((W-lg.width)//2,1510))
-    center_text(d,1768,"(51) 99573-4555",F(FONT_COND,37),WHITE)
-    center_text(d,1818,"a76motors.com.br",F(FONT_REG,27),WHITE)
-    d.line((225,1750,855,1750),fill=RED,width=2)
-
+    lg.thumbnail((820,220),Image.Resampling.LANCZOS)
+    im.alpha_composite(lg,((W-lg.width)//2,110))
+    src=Image.open(photo).convert("RGB")
+    src.thumbnail((1040,760),Image.Resampling.LANCZOS)
+    im.paste(src,((W-src.width)//2,390+(760-src.height)//2))
+    ribbon=Image.new("RGBA",(780,150),(0,0,0,0))
+    rd=ImageDraw.Draw(ribbon)
+    for y in range(150):
+        k=1-abs(y-75)/75
+        rd.line((0,y,779,y),fill=(int(165+80*k),int(119+80*k),int(35+55*k),255))
+    rd.text((390,75),"REPASSE",font=F(FONT_COND,105),fill=(8,8,8),anchor="mm")
+    ribbon=ribbon.rotate(13,expand=True,resample=Image.Resampling.BICUBIC)
+    im.alpha_composite(ribbon,(-45,265))
+    modelo=str(data.get("modelo") or "").upper()
+    center_text(d,1170,modelo,fit(modelo,980,64),WHITE)
+    d.line((65,1260,1015,1260),fill=gold,width=3)
+    ano=str(data.get("ano_modelo") or data.get("ano") or data.get("ano_fabricacao") or "—")
+    km=fmt_km(data.get("km")) or "—"
+    vals=[("ANO",ano),("KM",km),("CÂMBIO",str(data.get("cambio") or "—").upper()),("COMBUSTÍVEL",str(data.get("combustivel") or "—").upper())]
+    d.rounded_rectangle((45,1290,1035,1445),radius=30,outline=gold,width=3)
+    for i,(lab,val) in enumerate(vals):
+        x=169+i*247
+        d.text((x,1330),lab,font=fit(lab,220,27),fill=gold,anchor="mm")
+        d.text((x,1390),val,font=fit(val,220,38),fill=WHITE,anchor="mm")
+        if i<3: d.line((x+123,1310,x+123,1425),fill=gold,width=2)
+    price="R$ "+fmt_price(data.get("preco"))
+    d.rounded_rectangle((125,1480,955,1635),radius=70,outline=gold,width=5)
+    d.text((540,1557),price,font=fit(price,750,100),fill=gold,anchor="mm")
+    center_text(d,1680,"WhatsApp: (51) 99480-9730",F(FONT_COND,48),WHITE)
+    center_text(d,1755,"a76motors.com.br",F(FONT_BOLD,38),gold)
     im.convert("RGB").save(out,quality=96,subsampling=0)
 
 def render_video(data):
