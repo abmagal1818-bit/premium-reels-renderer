@@ -61,7 +61,7 @@ FONT_BOLD=resolve_font("bold")
 FONT_REG=resolve_font("reg")
 
 TEMPLATE = BASE / "assets" / "a76-reel-approved.jpg"
-TEMPLATE_REVISION = "arte-aprovada-1"
+TEMPLATE_REVISION = "arte-aprovada-2"
 MUSIC_URL=os.environ.get("A76_MUSIC_URL","")
 
 SUPABASE_URL=os.environ.get("SUPABASE_URL","").rstrip("/")
@@ -210,25 +210,27 @@ def render_in_workdir(data, job, work):
     if not fotos:
         raise ValueError("Nenhuma foto recebida.")
 
-    # Five three-second slots. Allocate any unused slots across the real photos.
-    # One photo becomes one 15-second segment; the graphics never move.
+    # Encode each static photo once. Repeat its three-second segment without
+    # re-encoding so the free Render instance need not encode duplicate frames.
     segs=[]
     for i,url in enumerate(fotos):
         p=work/f"photo{i}.jpg"
         card=work/f"card{i}.jpg"
         seg=work/f"seg{i}.mp4"
+        log(f"{job}: baixando foto {i+1}/{len(fotos)}")
         download(url,p)
         build_frame(p,data,card)
-        duration = 3 * (5 // len(fotos) + (i < 5 % len(fotos)))
+        slots = 5 // len(fotos) + (i < 5 % len(fotos))
+        log(f"{job}: codificando foto {i+1}/{len(fotos)}")
         subprocess.run([
             "ffmpeg","-hide_banner","-loglevel","error","-y",
             "-loop","1","-framerate",str(FPS),"-i",str(card),
-            "-t",str(duration),"-c:v","libx264","-threads","1",
+            "-t","3","-c:v","libx264","-threads","1",
             "-preset","ultrafast","-crf","20","-profile:v","main",
             "-level","4.0","-pix_fmt","yuv420p","-g","60",
             "-sc_threshold","0","-an",str(seg)
         ],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,text=True)
-        segs.append(seg)
+        segs.extend([seg] * slots)
         p.unlink()
         card.unlink()
         gc.collect()
