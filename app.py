@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 import requests
 from flask import Flask, request, jsonify, send_from_directory
-from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageEnhance, ImageOps
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 APP = Flask(__name__)
 from app_story import story_bp
@@ -61,7 +61,7 @@ FONT_BOLD=resolve_font("bold")
 FONT_REG=resolve_font("reg")
 
 TEMPLATE = BASE / "assets" / "a76-reel-approved.jpg"
-TEMPLATE_REVISION = "arte-aprovada-2"
+TEMPLATE_REVISION = "arte-aprovada-3"
 MUSIC_URL=os.environ.get("A76_MUSIC_URL","")
 
 SUPABASE_URL=os.environ.get("SUPABASE_URL","").rstrip("/")
@@ -156,23 +156,14 @@ def build_frame(photo, data, out):
     im = approved_art().copy()
     with Image.open(photo) as image:
         src = ImageOps.exif_transpose(image).convert("RGB")
-    # The blurred background fills the whole slot. The foreground is contained,
-    # keeps its original ratio and remains below the diagonal ribbon.
-    base = Image.new("RGB", (W,H))
-    bg = ImageOps.fit(src, (W,785), Image.Resampling.LANCZOS)
-    bg = ImageEnhance.Brightness(bg.filter(ImageFilter.GaussianBlur(38))).enhance(0.47)
-    base.paste(bg, (0,292))
+    # Cover the actual artwork opening with the vehicle photograph itself.
+    # Proportions stay intact; only excess scenery outside the opening is trimmed.
+    # The mask retains the native artwork, including all brush flecks and trim.
     mask = photo_mask()
-    bottom = 1071
-    for top in (514, 528, 548, 558):
-        fg = ImageOps.contain(src, (W,bottom-top), Image.Resampling.LANCZOS)
-        x, y = (W-fg.width)//2, top+(bottom-top-fg.height)//2
-        if mask.crop((x,y,x+fg.width,y+fg.height)).getextrema() == (255,255):
-            break
-    else:
-        raise ValueError("Não foi possível encaixar a foto inteira no template.")
-    base.paste(fg,(x,y))
-    im.paste(base,(0,0),mask)
+    left, top, right, bottom = mask.getbbox()
+    cover = ImageOps.fit(src, (right-left,bottom-top), Image.Resampling.LANCZOS,
+                         centering=(0.5,0.45))
+    im.paste(cover, (left,top,right,bottom), mask.crop((left,top,right,bottom)))
 
     d = ImageDraw.Draw(im)
     # Replace only the original model, placeholder dashes and numeric price.
