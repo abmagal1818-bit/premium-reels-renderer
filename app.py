@@ -13,7 +13,7 @@ APP.register_blueprint(post_bp)
 from app_ficha import ficha_bp
 APP.register_blueprint(ficha_bp)
 def log(msg):
-    print(f"[premium-renderer] {msg}", flush=True)
+    print(f"[a76-renderer] {msg}", flush=True)
 BASE = Path(__file__).parent
 TMP = BASE / "tmp"
 VIDEOS = BASE / "videos"
@@ -58,19 +58,13 @@ FONT_COND=resolve_font("cond")
 FONT_BOLD=resolve_font("bold")
 FONT_REG=resolve_font("reg")
 
-LOGO_URL=os.environ.get(
-    "PREMIUM_LOGO_URL",
-    "https://kbmryoeevdxvugcelflp.supabase.co/storage/v1/object/public/veiculos/Musicas/Logo%20minimalista%20de%20carro%20esportivo.png"
-)
-MUSIC_URL=os.environ.get("PREMIUM_MUSIC_URL","")
+LOGO_URL=os.environ.get("A76_LOGO_URL") or os.environ.get("PREMIUM_LOGO_URL","")
+MUSIC_URL=os.environ.get("A76_MUSIC_URL","")
 
-SUPABASE_URL=os.environ.get(
-    "SUPABASE_URL",
-    "https://kbmryoeevdxvugcelflp.supabase.co"
-).rstrip("/")
-SUPABASE_BUCKET=os.environ.get("SUPABASE_BUCKET","veiculos")
+SUPABASE_URL=os.environ.get("SUPABASE_URL","").rstrip("/")
+SUPABASE_BUCKET=os.environ.get("SUPABASE_BUCKET","")
 SUPABASE_SERVICE_KEY=os.environ.get("SUPABASE_SERVICE_KEY","")
-SUPABASE_REELS_FOLDER=os.environ.get("SUPABASE_REELS_FOLDER","reels")
+SUPABASE_REELS_FOLDER=os.environ.get("SUPABASE_REELS_FOLDER","")
 
 def F(path,size):
     if path:
@@ -233,7 +227,7 @@ def build_frame(photo, logo, data, out):
     lg=lg.resize((int(lg.width*sc),int(lg.height*sc)),Image.Resampling.LANCZOS)
     im.alpha_composite(lg,((W-lg.width)//2,1510))
     center_text(d,1768,"(51) 99573-4555",F(FONT_COND,37),WHITE)
-    center_text(d,1818,"premiumautomarcas.net.br",F(FONT_REG,27),WHITE)
+    center_text(d,1818,"a76motors.com.br",F(FONT_REG,27),WHITE)
     d.line((225,1750,855,1750),fill=RED,width=2)
 
     im.convert("RGB").save(out,quality=96,subsampling=0)
@@ -383,7 +377,7 @@ def upload_to_supabase(file_path, job):
 def health():
     return {
         "ok": True,
-        "service":"premium-renderer",
+        "service":"a76-renderer",
         "fonts": {
             "cond": FONT_COND,
             "bold": FONT_BOLD,
@@ -400,6 +394,8 @@ def health():
 @APP.post("/render")
 def render():
     try:
+        if not all((LOGO_URL, SUPABASE_URL, SUPABASE_BUCKET, SUPABASE_REELS_FOLDER, SUPABASE_SERVICE_KEY)):
+            return jsonify({"status":"error","error":"Configuração A76 incompleta"}),503
         data=request.get_json(force=True)
         job, final=render_video(data)
         base=request.host_url.rstrip("/")
