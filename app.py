@@ -186,20 +186,31 @@ def build_frame(photo, logo, data, out):
         shade=(min(255,135+offset),min(220,100+offset),35+offset//3)
         d.line((0,offset+100,offset+100,0),fill=shade,width=3)
         d.line((W-offset-100,H,W,H-offset-100),fill=shade,width=3)
-    lg=logo.copy()
-    lg.thumbnail((820,220),Image.Resampling.LANCZOS)
-    im.alpha_composite(lg,((W-lg.width)//2,110))
+    # Identidade dourada aprovada, sem logotipo vermelho.
+    d.polygon([(200,157),(350,111),(465,54),(570,48),(665,67),(805,119),(910,140),(805,146),(650,95),(570,69),(470,75),(390,115),(630,115),(510,134),(350,133)],fill=gold)
+    brand=Image.new("RGBA",(920,130),(0,0,0,0))
+    bd=ImageDraw.Draw(brand)
+    bf=F(FONT_COND,100)
+    bd.text((460,60),"A76 MOTORS",font=bf,fill=gold,anchor="mm")
+    brand=brand.transform(brand.size,Image.Transform.AFFINE,(1,-0.20,15,0,1,0),resample=Image.Resampling.BICUBIC)
+    im.alpha_composite(brand,(80,155))
     src=Image.open(photo).convert("RGB")
-    src.thumbnail((1040,760),Image.Resampling.LANCZOS)
-    im.paste(src,((W-src.width)//2,390+(760-src.height)//2))
+    src.thumbnail((1080,850),Image.Resampling.LANCZOS)
+    im.paste(src,((W-src.width)//2,300+(850-src.height)//2))
     ribbon=Image.new("RGBA",(780,150),(0,0,0,0))
     rd=ImageDraw.Draw(ribbon)
     for y in range(150):
         k=1-abs(y-75)/75
         rd.line((0,y,779,y),fill=(int(165+80*k),int(119+80*k),int(35+55*k),255))
     rd.text((390,75),"REPASSE",font=F(FONT_COND,105),fill=(8,8,8),anchor="mm")
+    mask=ribbon.getchannel("A")
+    md=ImageDraw.Draw(mask)
+    for y in range(150):
+        edge=750+int(22*math.sin(y*1.7)+9*math.cos(y*3.1))
+        md.line((edge,y,779,y),fill=0,width=1)
+    ribbon.putalpha(mask)
     ribbon=ribbon.rotate(13,expand=True,resample=Image.Resampling.BICUBIC)
-    im.alpha_composite(ribbon,(-45,265))
+    im.alpha_composite(ribbon,(-45,225))
     modelo=str(data.get("modelo") or "").upper()
     center_text(d,1170,modelo,fit(modelo,980,64),WHITE)
     d.line((65,1260,1015,1260),fill=gold,width=3)
@@ -215,7 +226,9 @@ def build_frame(photo, logo, data, out):
     price="R$ "+fmt_price(data.get("preco"))
     d.rounded_rectangle((125,1480,955,1635),radius=70,outline=gold,width=5)
     d.text((540,1557),price,font=fit(price,750,100),fill=gold,anchor="mm")
-    center_text(d,1680,"WhatsApp: (51) 99480-9730",F(FONT_COND,48),WHITE)
+    d.ellipse((100,1660,185,1745),fill=(28,175,83),outline=WHITE,width=4)
+    d.text((142,1702),"☎",font=F(FONT_BOLD,52),fill=WHITE,anchor="mm")
+    d.text((620,1702),"(51) 99480-9730",font=F(FONT_COND,58),fill=WHITE,anchor="mm")
     center_text(d,1755,"a76motors.com.br",F(FONT_BOLD,38),gold)
     im.convert("RGB").save(out,quality=96,subsampling=0)
 
@@ -235,8 +248,7 @@ def render_video(data):
 
     log(f"{job}: baixando logo")
     logo_path=work/"logo.png"
-    download(LOGO_URL,logo_path)
-    logo=clean_logo(logo_path)
+    logo=Image.new("RGBA",(1,1),(0,0,0,0))
     log(f"{job}: logo OK")
 
     # Renderiza e codifica UMA cena por vez, liberando memória entre elas.
